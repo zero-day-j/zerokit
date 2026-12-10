@@ -38,3 +38,32 @@ def test_fmtprobe_cli():
 def test_xor_cli():
     result = run("xor", "AB", "01")
     assert result.stdout == bytes([ord("A") ^ 1, ord("B") ^ 1])
+
+
+def test_diff_cli(tmp_path):
+    a = tmp_path / "a.bin"
+    b = tmp_path / "b.bin"
+    a.write_bytes(b"\x00\x00\x00\x00")
+    b.write_bytes(b"\x00\xff\x00\x00")
+    result = run("diff", str(a), str(b))
+    assert b"0x1" in result.stdout
+
+
+def test_scaffold_cli(tmp_path):
+    out = tmp_path / "solve.py"
+    run("scaffold", str(out), "--binary", "./chall")
+    assert out.exists()
+    assert "pwn import" in out.read_text()
+
+
+def test_shellcode_cli():
+    result = run("shellcode", "execve-x86_64")
+    assert result.stdout.endswith(b"\x0f\x05")
+
+
+def test_shellcode_cli_revshell_requires_ip_port():
+    result = subprocess.run(
+        [sys.executable, "-m", "zerokit.cli", "shellcode", "revshell-x86_64"],
+        capture_output=True,
+    )
+    assert result.returncode == 1

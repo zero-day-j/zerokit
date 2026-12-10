@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "zerokit"
-version = "0.1.0"
+version = "0.2.0"
 description = "Dependency-light CTF pwn/exploit-dev toolkit: cyclic patterns, checksec, format-string and ROP helpers, shellcode utilities."
 readme = "README.md"
 requires-python = ">=3.9"

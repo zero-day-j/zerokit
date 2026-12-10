@@ -17,14 +17,18 @@ local pipe, etc).
 
 ## Features
 
-| Module        | Purpose |
-|---------------|---------|
-| `cyclic`      | De Bruijn pattern generation + offset lookup, à la pwntools `cyclic`/`cyclic_find` |
-| `elf`         | Minimal ELF parser → `checksec`-style report (PIE, NX, canary, RELRO, stripped) |
-| `fmtstr`      | Format-string offset probe payloads + leak parsing |
-| `gadgets`     | Naive byte-pattern ROP-gadget scanner (optional capstone-backed disassembly) |
-| `shellcode`   | XOR encode/decode, bad-byte-avoiding key search, NOP sleds, textbook `execve("/bin/sh")` stub |
-| `rop`         | Pack ROP chains, ret2libc base/symbol offset math |
+| Module             | Purpose |
+|---------------------|---------|
+| `cyclic`            | De Bruijn pattern generation + offset lookup, à la pwntools `cyclic`/`cyclic_find` |
+| `elf`               | Minimal ELF parser → `checksec`-style report (PIE, NX, canary, RELRO, stripped) |
+| `fmtstr`            | Format-string offset probe payloads + leak parsing |
+| `gadgets`           | Naive byte-pattern ROP-gadget scanner (optional capstone-backed disassembly) |
+| `shellcode`         | XOR encode/decode, bad-byte search, NOP sleds, textbook `execve("/bin/sh")` (x86/x86_64) and TCP reverse-shell stubs |
+| `rop`               | Pack ROP chains, ret2libc base/symbol offset math |
+| `recon`             | Threaded TCP connect-scan + banner grab against an authorized host |
+| `pcap`              | Dependency-free classic-pcap reader (Ethernet/IPv4/TCP/UDP header decode) |
+| `diffing`           | Byte-level binary diff for patch-diffing two builds of the same target |
+| `exploit_template`  | Generates a pwntools exploit-script skeleton (local/remote switch, TODO markers) |
 
 ## Install
 
@@ -52,12 +56,28 @@ zerokit fmtprobe --max-args 12
 
 # XOR-encode a payload (e.g. to dodge a bad byte on the wire)
 zerokit xor "hello" 2a
+
+# TCP connect-scan a host you are authorized to test
+zerokit scan 10.0.0.5 --range 1 1024
+
+# patch-diff two builds of the same binary
+zerokit diff old_patched.bin new_patched.bin
+
+# dump packets from a capture
+zerokit pcap capture.pcap --limit 20
+
+# scaffold a pwntools solve script
+zerokit scaffold solve.py --binary ./chall --host ctf.example.com --port 1337
+
+# emit a known teaching shellcode stub
+zerokit shellcode execve-x86_64 > shell.bin
+zerokit shellcode revshell-x86_64 --ip 10.0.0.1 --port 4444 > rev.bin
 ```
 
 ## Library
 
 ```python
-from zerokit import cyclic, elf, rop
+from zerokit import cyclic, elf, rop, recon, diffing, exploit_template
 
 pattern = cyclic.cyclic(200)
 offset = cyclic.cyclic_find(0x61616161)
@@ -66,7 +86,30 @@ report = elf.checksec("./chall")
 print(report)  # PIE/NX/canary/RELRO/stripped
 
 chain = rop.ret2libc_chain(pop_rdi_ret=0x401234, bin_sh_addr=0x401337, system_addr=0x7fff0000beef)
+
+# recon a host you own / are authorized to test
+open_ports = recon.scan("10.0.0.5", ports=recon.port_range(1, 1024))
+
+# patch-diffing two builds
+for region in diffing.diff_files("old.bin", "new.bin"):
+    print(region)
+
+exploit_template.write("solve.py", binary="./chall", host="ctf.example.com", port=1337)
 ```
+
+## Scope of `recon` and `shellcode.reverse_shell_x86_64`
+
+Two modules perform real-world network action rather than just building
+payload bytes, so they get an explicit callout:
+
+- `recon.scan()` opens real TCP connections to the host you pass in. Only
+  point it at hosts you own or are explicitly authorized to test (your
+  own lab VM, a CTF target box, a pentest engagement scope).
+- `shellcode.reverse_shell_x86_64()` generates the standard teaching
+  dup2-reverse-shell stub, parameterized with an IP/port. It only ever
+  *connects out* to whatever address you give it — use your own listener
+  on infrastructure you control, against a target you're authorized to
+  test.
 
 ## Why these choices
 
